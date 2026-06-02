@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PrimeTrade Dashboard Assignment Client</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen font-sans p-6">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="flex justify-between items-center border-b border-gray-700 pb-4 mb-6">
+            <h1 class="text-2xl font-bold tracking-wide text-cyan-400">⚡ PrimeTrade Portal</h1>
+            <div id="userInfo" class="hidden text-sm text-gray-400">
+                Logged in as: <span id="userBadge" class="text-emerald-400 font-semibold"></span>
+                <button onclick="logout()" class="ml-4 bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded transition text-xs cursor-pointer">Logout</button>
+            </div>
+        </header>
+
+        <div id="banner" class="hidden p-3 rounded mb-4 text-center text-sm font-semibold transition-all"></div>
+
+        <div id="authView" class="grid md:grid-cols-2 gap-6 bg-gray-800 p-6 rounded-lg shadow-xl">
+            <div>
+                <h3 class="text-lg font-bold text-gray-300 mb-3">Create Account</h3>
+                <form id="regForm" class="space-y-3">
+                    <input type="text" id="regName" placeholder="Full Name" class="w-full p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none focus:border-cyan-400" required>
+                    <input type="email" id="regEmail" placeholder="Email Address" class="w-full p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none focus:border-cyan-400" required>
+                    <input type="password" id="regPassword" placeholder="Secret Password" class="w-full p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none focus:border-cyan-400" required>
+                    <select id="regRole" class="w-full p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none text-gray-300">
+                        <option value="user">Role: Standard User</option>
+                        <option value="admin">Role: System Administrator</option>
+                    </select>
+                    <button type="submit" class="w-full bg-cyan-600 hover:bg-cyan-500 py-2 rounded text-white font-bold transition cursor-pointer">Register</button>
+                </form>
+            </div>
+            <div class="border-t md:border-t-0 md:border-l border-gray-700 pt-6 md:pt-0 md:pl-6">
+                <h3 class="text-lg font-bold text-gray-300 mb-3">Sign In</h3>
+                <form id="loginForm" class="space-y-3">
+                    <input type="email" id="loginEmail" placeholder="Email Address" class="w-full p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none focus:border-cyan-400" required>
+                    <input type="password" id="loginPassword" placeholder="Password" class="w-full p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none focus:border-cyan-400" required>
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded text-white font-bold transition cursor-pointer">Login</button>
+                </form>
+            </div>
+        </div>
+
+        <div id="dashboardView" class="hidden space-y-6">
+            <div class="bg-gray-800 p-5 rounded-lg shadow-md">
+                <h3 class="text-lg font-bold text-cyan-400 mb-3">Create New Task Assignment</h3>
+                <form id="taskForm" class="flex flex-col md:flex-row gap-3">
+                    <input type="text" id="taskTitle" placeholder="Task Title" class="flex-1 p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none" required>
+                    <input type="text" id="taskDesc" placeholder="Description Details" class="flex-2 p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none">
+                    <button type="submit" class="bg-cyan-600 hover:bg-cyan-500 text-white px-6 py-2 rounded font-bold transition cursor-pointer">+ Add Task</button>
+                </form>
+            </div>
+
+            <div>
+                <h3 class="text-xl font-bold mb-3 text-gray-300">Active Task Matrix</h3>
+                <div id="taskContainer" class="grid gap-4">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:5000/api/v1';
+
+        // Event Interceptors
+        document.getElementById('regForm').addEventListener('submit', handleRegister);
+        document.getElementById('loginForm').addEventListener('submit', handleLogin);
+        document.getElementById('taskForm').addEventListener('submit', handleCreateTask);
+
+        function showMessage(msg, isSuccess = true) {
+            const banner = document.getElementById('banner');
+            banner.innerText = msg;
+            banner.className = `p-3 rounded mb-4 text-center text-sm font-semibold ${isSuccess ? 'bg-emerald-900 text-emerald-200' : 'bg-red-900 text-red-200'}`;
+            setTimeout(() => banner.classList.add('hidden'), 4000);
+        }
+
+        function checkAppState() {
+            const token = localStorage.getItem('token');
+            const user = JSON.parse(localStorage.getItem('user'));
+
+            if (token && user) {
+                document.getElementById('authView').classList.add('hidden');
+                document.getElementById('dashboardView').classList.remove('hidden');
+                document.getElementById('userInfo').classList.remove('hidden');
+                document.getElementById('userBadge').innerText = `${user.name} (${user.role.toUpperCase()})`;
+                fetchTasks();
+            } else {
+                document.getElementById('authView').classList.remove('hidden');
+                document.getElementById('dashboardView').classList.add('hidden');
+                document.getElementById('userInfo').classList.add('hidden');
+            }
+        }
+
+        async function handleRegister(e) {
+            e.preventDefault();
+            const payload = {
+                name: document.getElementById('regName').value,
+                email: document.getElementById('regEmail').value,
+                password: document.getElementById('regPassword').value,
+                role: document.getElementById('regRole').value
+            };
+
+            const res = await fetch(`${API_URL}/auth/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                showMessage("Account created! Please login now.");
+                document.getElementById('regForm').reset();
+            } else {
+                showMessage(data.message, false);
+            }
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const payload = {
+                email: document.getElementById('loginEmail').value,
+                password: document.getElementById('loginPassword').value
+            };
+
+            const res = await fetch(`${API_URL}/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('user', JSON.stringify(data.user));
+                showMessage("Signed in successfully!");
+                checkAppState();
+            } else {
+                showMessage(data.message, false);
+            }
+        }
+
+        async function fetchTasks() {
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${API_URL}/tasks`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            const container = document.getElementById('taskContainer');
+            container.innerHTML = '';
+
+            if (data.data.length === 0) {
+                container.innerHTML = `<div class="text-center p-6 text-gray-500 bg-gray-800 rounded">No tasks generated yet.</div>`;
+                return;
+            }
+
+            const currentUser = JSON.parse(localStorage.getItem('user'));
+
+            data.data.forEach(task => {
+                const card = document.createElement('div');
+                card.className = "bg-gray-800 p-4 rounded-lg border-l-4 shadow flex justify-between items-center " + 
+                                 (task.status === 'completed' ? 'border-emerald-500' : 'border-amber-500');
+
+                let actionButtons = `
+                    <button onclick="toggleTask(${task.id}, '${task.status === 'completed' ? 'pending' : 'completed'}')" class="text-xs bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded font-semibold cursor-pointer">
+                        ${task.status === 'completed' ? 'Reopen' : 'Complete'}
+                    </button>
+                `;
+
+                // Render operational deletion triggers strictly if user possesses Admin privileges
+                if (currentUser.role === 'admin') {
+                    actionButtons += `
+                        <button onclick="deleteTask(${task.id})" class="text-xs bg-red-900 hover:bg-red-700 text-red-200 px-3 py-1 rounded font-bold cursor-pointer">
+                            Delete (Admin)
+                        </button>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div>
+                        <h4 class="font-bold text-gray-200 ${task.status === 'completed' ? 'line-through text-gray-500' : ''}">${task.title}</h4>
+                        <p class="text-sm text-gray-400 mt-1">${task.description || 'No description added'}</p>
+                        ${task.owner_name ? `<span class="text-[10px] bg-cyan-950 text-cyan-300 px-2 py-0.5 rounded mt-2 inline-block">Owner: ${task.owner_name}</span>` : ''}
+                    </div>
+                    <div class="flex gap-2">${actionButtons}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        async function handleCreateTask(e) {
+            e.preventDefault();
+            const payload = {
+                title: document.getElementById('taskTitle').value,
+                description: document.getElementById('taskDesc').value
+            };
+
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${API_URL}/tasks`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify(payload)
+            });
+            
+            if (res.ok) {
+                document.getElementById('taskForm').reset();
+                fetchTasks();
+            }
+        }
+
+        async function toggleTask(id, nextStatus) {
+            const token = localStorage.getItem('token');
+            await fetch(`${API_URL}/tasks/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ status: nextStatus })
+            });
+            fetchTasks();
+        }
+
+        async function deleteTask(id) {
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${API_URL}/tasks/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                showMessage("Task deleted under Admin authority privileges.");
+                fetchTasks();
+            } else {
+                showMessage(data.message, false);
+            }
+        }
+
+        function logout() {
+            localStorage.clear();
+            checkAppState();
+        }
+
+        // Initialize App UI Check on boot
+        checkAppState();
+    </script>
+</body>
+</html>
